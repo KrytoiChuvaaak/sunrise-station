@@ -101,12 +101,6 @@ public sealed partial class AdminGhostSystem : EntitySystem
         CancelIfRestricted(ent, args);
     }
 
-    private void CancelIfRestricted(Entity<AdminGhostComponent> ent, CancellableEntityEventArgs args)
-    {
-        if (ent.Comp.InteractionRestricted)
-            args.Cancel();
-    }
-
     /// <summary>
     /// Tries to enable or disable the self-restriction on interacting with the world.
     /// </summary>
@@ -117,6 +111,16 @@ public sealed partial class AdminGhostSystem : EntitySystem
 
         if (!CanSetInteractionRestricted(ent, value))
             return false;
+
+        // Перед включением запрета прекращаем активное перетаскивание; если остановить не удалось — состояние не меняем.
+        if (value
+            && TryComp<PullerComponent>(ent, out var puller)
+            && puller.Pulling is { } pulled
+            && TryComp<PullableComponent>(pulled, out var pullable)
+            && !_pulling.TryStopPull(pulled, pullable, ent.Owner))
+        {
+            return false;
+        }
 
         SetInteractionRestricted((ent.Owner, ent.Comp), value);
         return true;
@@ -139,14 +143,6 @@ public sealed partial class AdminGhostSystem : EntitySystem
         ent.Comp.InteractionRestricted = value;
         Dirty(ent.Owner, ent.Comp);
 
-        if (value
-            && TryComp<PullerComponent>(ent, out var puller)
-            && puller.Pulling is { } pulled
-            && TryComp<PullableComponent>(pulled, out var pullable))
-        {
-            _pulling.TryStopPull(pulled, pullable, ent.Owner);
-        }
-
         _actions.SetToggled(ent.Comp.InteractionToggleActionEntity, value);
 
         var message = Loc.GetString(value
@@ -154,5 +150,11 @@ public sealed partial class AdminGhostSystem : EntitySystem
             : "admin-ghost-interaction-restricted-off");
 
         _popup.PopupEntity(message, ent.Owner, ent.Owner);
+    }
+
+    private void CancelIfRestricted(Entity<AdminGhostComponent> ent, CancellableEntityEventArgs args)
+    {
+        if (ent.Comp.InteractionRestricted)
+            args.Cancel();
     }
 }

@@ -7,6 +7,8 @@ using Content.Shared.Actions.Components;
 using Content.Shared.Interaction.Events;
 using Content.Shared.Mind;
 using Content.Shared.Mind.Components;
+using Content.Shared.Movement.Pulling.Components;
+using Content.Shared.Movement.Pulling.Systems;
 using Robust.Server.Console;
 using Robust.Server.GameObjects;
 using Robust.Server.Player;
@@ -18,6 +20,12 @@ namespace Content.IntegrationTests.Tests._Sunrise.Ghost;
 [TestFixture]
 public sealed class AdminGhostTests : GameTest
 {
+    public override PoolSettings PoolSettings => new()
+    {
+        Connected = true,
+        Dirty = true
+    };
+
     /// <summary>
     /// Самозапрет на взаимодействие должен быть включён сразу при входе в агоста,
     /// переключение кнопки — без задержки, но с кулдауном на кнопке.
@@ -119,10 +127,17 @@ public sealed class AdminGhostTests : GameTest
             entMan.EventBus.RaiseLocalEvent(ghost, attackAllowed);
             Assert.That(attackAllowed.Cancelled, Is.False);
 
+            // При выключенном самозапрете можно начать перетаскивание, а его включение должно остановить тягу.
+            var pullingSystem = entMan.System<PullingSystem>();
+            var crate = entMan.SpawnEntity("CrateGenericSteel", testMap.GridCoords);
+            Assert.That(pullingSystem.TryStartPull(ghost, crate), Is.True);
+            Assert.That(entMan.GetComponent<PullerComponent>(ghost).Pulling, Is.EqualTo(crate));
+
             // Вызов TrySetInteractionRestricted без заранее заполненного компонента должен корректно разрешать его.
             var ghostSystem = entMan.System<AdminGhostSystem>();
             Assert.That(ghostSystem.TrySetInteractionRestricted((ghost, null), true), Is.True);
             Assert.That(entMan.GetComponent<AdminGhostComponent>(ghost).InteractionRestricted, Is.True);
+            Assert.That(entMan.GetComponent<PullerComponent>(ghost).Pulling, Is.Null);
         });
     }
 }
